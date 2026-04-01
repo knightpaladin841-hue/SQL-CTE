@@ -1,0 +1,41 @@
+ 
+WITH Application AS NOT MATERIALIZED(
+	SELECT
+	application_status_logs.*,
+	application_reject_codes.code
+	FROM application_status_logs
+	LEFT JOIN application_reject_codes on application_status_logs.application_reject_code_id = application_reject_codes.id
+	WHERE
+	application_status_logs.created_at::date BETWEEN CURRENT_DATE - INTERVAL '1 DAY' AND CURRENT_DATE
+	AND application_reject_codes.code = 45
+),
+
+ApplicationRejet AS NOT MATERIALIZED(
+	SELECT
+	Application.application_id,
+	EXISTS (
+		SELECT*
+		FROM application_status_logs
+		LEFT JOIN application_reject_codes on application_status_logs.application_reject_code_id = application_reject_codes.id
+		WHERE
+		Application.application_id = application_status_logs.application_id
+		AND application_status_logs.created_at::DATE = CURRENT_DATE
+		AND application_reject_codes.code <> 45
+	) AS ApplicationRejetBool
+	FROM Application
+)
+
+SELECT
+applications.user_id,
+phones.domain || phones.VALUE AS Phones,
+user_profiles.inn,
+applications.brand_id
+
+FROM ApplicationRejet
+LEFT JOIN applications on applications.id = ApplicationRejet.application_id
+LEFT JOIN user_phones ON user_phones.ID = applications.user_phone_id
+LEFT JOIN phones ON user_phones.phone_id = phones.id
+LEFT JOIN user_profiles ON applications.user_profile_id = user_profiles.id
+WHERE ApplicationRejet.ApplicationRejetBool = TRUE
+AND {{BRAND}}
+GROUP BY applications.brand_id,applications.user_id,Phones ,user_profiles.inn
